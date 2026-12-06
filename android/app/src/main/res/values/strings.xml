@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ZAMA</string>
+    <string name="title_activity_main">ZAMA</string>
+    <string name="package_name">com.javamomma.zama</string>
+    <string name="custom_url_scheme">com.javamomma.zama</string>
+</resources>

@@ -1,0 +1,8 @@
+{
+  "appId": "com.javamomma.zama",
+  "appName": "ZAMA",
+  "webDir": "www",
+  "backgroundColor": "#14171c",
+  "android": { "backgroundColor": "#14171c" },
+  "ios": { "backgroundColor": "#14171c", "contentInset": "always" }
+}
