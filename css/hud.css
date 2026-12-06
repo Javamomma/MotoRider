@@ -1,14 +1,21 @@
+/* Horizon identity: Barlow for reading, Barlow Condensed for names and numbers (SIL Open Font License, fonts/). */
+@font-face { font-family: "Barlow"; font-weight: 400; font-display: swap; src: url(../fonts/barlow-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 600; font-display: swap; src: url(../fonts/barlow-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 500; font-display: swap; src: url(../fonts/barlow-condensed-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; font-display: swap; src: url(../fonts/barlow-condensed-latin-700-normal.woff2) format("woff2"); }
+
 /* Glasses HUD: 600×600, black = transparent on the Display, keep 24px clear at the edges. */
 :root {
-  --fg: #ffffff;
-  --accent: #ffb020;
-  --warn: #ff5a3c;
-  --dim: #8a8a8a;
+  --fg: #f5ecd7;
+  --accent: #e3a72f;
+  --warn: #e5533d;
+  --dim: #a39c8c;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
   --bg: #000000;
 }
 
 * { box-sizing: border-box; margin: 0; }
-html, body { background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+html, body { background: var(--bg); color: var(--fg); font-family: "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
 body { display: grid; place-items: center; min-height: 100vh; }
 
 #hud {
@@ -19,8 +26,8 @@ body { display: grid; place-items: center; min-height: 100vh; }
 
 #turn { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 #arrow { width: 220px; height: 220px; }
-#dist { font-size: 96px; font-weight: 800; line-height: 1; letter-spacing: -2px; font-variant-numeric: tabular-nums; }
-#dist small { font-size: 44px; font-weight: 700; margin-left: 6px; letter-spacing: 0; }
+#dist { font: 700 124px/0.95 var(--display); font-variant-numeric: tabular-nums; }
+#dist small { font-size: 54px; margin-left: 8px; }
 #street {
   font-size: 34px; font-weight: 600; max-width: 552px; line-height: 1.15;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -34,7 +41,7 @@ body { display: grid; place-items: center; min-height: 100vh; }
 #compact svg { width: 48px; height: 48px; }
 
 #eta { display: flex; flex-direction: column; gap: 14px; }
-#eta-rem { font-size: 84px; font-weight: 800; }
+#eta-rem { font: 700 104px/1 var(--display); }
 #eta-time { font-size: 48px; color: var(--accent); font-weight: 700; }
 #eta-ride { font-size: 28px; color: var(--dim); max-width: 552px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
