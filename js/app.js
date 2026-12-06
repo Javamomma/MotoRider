@@ -5,6 +5,9 @@ import { shareUrl, rideFromHash, toGpx, savedRides } from './share.js';
 import { HudPublisher, toNavFrame } from './hudframe.js';
 
 const L = window.L;
+// Inside the installed app (Capacitor) the page is served from the phone itself, so links to share point at the website.
+const NATIVE = !!window.Capacitor?.isNativePlatform?.();
+const SHARE_BASE = NATIVE ? 'https://javamomma.github.io/MotoRider/' : location.href;
 const $ = (s) => document.querySelector(s);
 
 // ---------- settings ----------
@@ -355,12 +358,10 @@ $('#btn-clear').onclick = () => {
 $('#btn-share').onclick = async () => {
   const ride = currentRide();
   if (!ride) return;
-  const url = shareUrl(ride, location.href);
+  const url = shareUrl(ride, SHARE_BASE);
   const r = state.routes[state.selected];
   const text = `${ride.name} — ${fmtDist(r.km * 1000)}, ${twistLabel(r.twist).toLowerCase()}. Ride it with me on ZAMA:`;
-  if (navigator.share) {
-    try { await navigator.share({ title: 'ZAMA ride', text, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
-  }
+  if (await shareOut('ZAMA ride', text, url)) return;
   $('#share-url').value = url;
   $('#dlg-share').showModal();
 };
@@ -392,6 +393,19 @@ $('#btn-gpx').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 
+/** Opens the phone's share sheet. False when there is none, so the caller can show the link to copy. */
+async function shareOut(title, text, url) {
+  const native = window.Capacitor?.Plugins?.Share;
+  try {
+    if (NATIVE && native) { await native.share({ title, text, url, dialogTitle: 'Share this ride' }); return true; }
+    if (navigator.share) { await navigator.share({ title, text, url }); return true; }
+  } catch (e) {
+    // Closing the sheet without sharing is not a failure.
+    return e.name === 'AbortError' || /cancel/i.test(e.message || '');
+  }
+  return false;
+}
+
 /** Load an exact ride (from a link or saved list) without re-planning. */
 async function openRide(ride) {
   status('Loading ride…');
@@ -420,8 +434,8 @@ function renderSaved() {
       <button class="icon share" aria-label="Share">↗</button><button class="icon rm" aria-label="Delete">🗑</button>`;
     li.querySelector('.name').onclick = () => { $('#dlg-saved').close(); openRide(r); };
     li.querySelector('.share').onclick = async () => {
-      const url = shareUrl(r, location.href);
-      if (navigator.share) { try { await navigator.share({ title: r.name, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+      const url = shareUrl(r, SHARE_BASE);
+      if (await shareOut(r.name, '', url)) return;
       $('#share-url').value = url;
       $('#dlg-share').showModal();
     };
@@ -572,6 +586,7 @@ function loadFromHash() {
 loadFromHash();
 window.addEventListener('hashchange', loadFromHash);
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+// The installed app carries its own files; the offline cache is for the website.
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !NATIVE) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

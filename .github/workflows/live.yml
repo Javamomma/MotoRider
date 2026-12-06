@@ -1,10 +1,10 @@
 name: Live shakedown
 
-# Plans real rides against the real routing and search servers. Manual, and weekly so a change on their side is seen.
+# Plans real rides against the real routing and search servers. Manual, and twice a week so a change on their side is seen.
 on:
   workflow_dispatch:
   schedule:
-    - cron: '17 11 * * 1'
+    - cron: '17 11 * * 1,4'
 
 permissions:
   contents: write
@@ -19,6 +19,11 @@ jobs:
         with:
           node-version: 22
       - run: node tests/live/shakedown.mjs live-out
+      # Touch the Android signing key's cache entry so it never ages out (see app.yml).
+      - uses: actions/cache/restore@v4
+        with:
+          path: zama-sideload.jks
+          key: zama-sideload-key-v1
       # The answers are kept on their own branch so they can be read and turned into test fixtures.
       - name: Publish results to the live-results branch
         env:

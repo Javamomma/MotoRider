@@ -1,0 +1,92 @@
+name: Apps
+
+# Builds the Android and iPhone apps (Capacitor around the web app in www/).
+# On main, the Android app is published as the "android-latest" release, ready to install on a phone.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run sync
+      # One signing key for every build, so a new build updates the app on the phone instead of refusing to install.
+      # It is a sideload key, made once and kept in the Actions cache; the twice-weekly live workflow reads it so it never ages out (7 days unread).
+      # If it is ever lost, the next build needs the old app uninstalled first (saved rides on that phone are lost).
+      - name: Signing key
+        if: github.ref == 'refs/heads/main'
+        id: key
+        uses: actions/cache@v4
+        with:
+          path: zama-sideload.jks
+          key: zama-sideload-key-v1
+      - name: Make the signing key (first run only)
+        if: github.ref == 'refs/heads/main' && steps.key.outputs.cache-hit != 'true'
+        run: keytool -genkeypair -keystore zama-sideload.jks -storepass zama-sideload -keypass zama-sideload -alias zama -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=ZAMA sideload"
+      - name: Use the signing key
+        if: github.ref == 'refs/heads/main'
+        run: echo "ZAMA_KEYSTORE=$GITHUB_WORKSPACE/zama-sideload.jks" >> "$GITHUB_ENV"
+      - name: Build
+        working-directory: android
+        env:
+          ZAMA_VERSION_CODE: ${{ github.run_number }}
+          ZAMA_VERSION_NAME: 0.2.${{ github.run_number }}
+        run: ./gradlew --no-daemon assembleDebug
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk zama.apk && sha256sum zama.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zama-android
+          path: zama.apk
+          retention-days: 14
+      - name: Publish for phones
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="ZAMA for Android, build 0.2.${{ github.run_number }} from ${GITHUB_SHA::7}. On the phone: download zama.apk, open it, and allow installing from the browser when asked."
+          if gh release view android-latest >/dev/null 2>&1; then
+            gh release upload android-latest zama.apk --clobber
+            gh release edit android-latest --notes "$notes" --title "ZAMA for Android (latest)"
+          else
+            gh release create android-latest zama.apk --title "ZAMA for Android (latest)" --notes "$notes" --latest
+          fi
+
+  ios:
+    name: iPhone app (build check)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run sync
+      # Unsigned, for the simulator: proves the iPhone app compiles. Signed builds for TestFlight need the Apple Developer account.
+      - name: Build
+        run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -40
