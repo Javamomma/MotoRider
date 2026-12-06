@@ -1,0 +1,56 @@
+/* Horizon identity: Barlow for reading, Barlow Condensed for names and numbers (SIL Open Font License, fonts/). */
+@font-face { font-family: "Barlow"; font-weight: 400; font-display: swap; src: url(../fonts/barlow-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 600; font-display: swap; src: url(../fonts/barlow-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 500; font-display: swap; src: url(../fonts/barlow-condensed-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; font-display: swap; src: url(../fonts/barlow-condensed-latin-700-normal.woff2) format("woff2"); }
+
+/* Glasses HUD: 600×600, black = transparent on the Display, keep 24px clear at the edges. */
+:root {
+  --fg: #f5ecd7;
+  --accent: #e3a72f;
+  --warn: #e5533d;
+  --dim: #a39c8c;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --bg: #000000;
+}
+
+* { box-sizing: border-box; margin: 0; }
+html, body { background: var(--bg); color: var(--fg); font-family: "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+body { display: grid; place-items: center; min-height: 100vh; }
+
+#hud {
+  width: 600px; height: 600px; padding: 24px; position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+}
+#hud > section[hidden] { display: none; }
+
+#turn { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+#arrow { width: 220px; height: 220px; }
+#dist { font: 700 124px/0.95 var(--display); font-variant-numeric: tabular-nums; }
+#dist small { font-size: 54px; margin-left: 8px; }
+#street {
+  font-size: 34px; font-weight: 600; max-width: 552px; line-height: 1.15;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#then { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: 28px; margin-top: 4px; }
+#then svg { width: 54px; height: 54px; }
+#then[hidden] { display: none; }
+
+/* Far from the next turn: a single small line so the view stays clear. */
+#compact { position: absolute; bottom: 24px; left: 24px; right: 24px; display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 36px; font-weight: 700; color: var(--dim); }
+#compact svg { width: 48px; height: 48px; }
+
+#eta { display: flex; flex-direction: column; gap: 14px; }
+#eta-rem { font: 700 104px/1 var(--display); }
+#eta-time { font-size: 48px; color: var(--accent); font-weight: 700; }
+#eta-ride { font-size: 28px; color: var(--dim); max-width: 552px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+#msg { font-size: 44px; font-weight: 700; color: var(--dim); }
+#msg:empty { display: none; }
+
+svg .shape { fill: none; stroke: currentColor; stroke-width: 22; stroke-linecap: round; stroke-linejoin: round; }
+svg .head { fill: currentColor; }
+#arrow { color: var(--accent); }
+
+[data-state="offroute"] #arrow, [data-state="offroute"] #dist { color: var(--warn); }
+[data-state="stale"] #turn { opacity: 0.35; }
