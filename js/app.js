@@ -306,7 +306,7 @@ function drawRoutes(fit = false) {
   opts.innerHTML = '';
   state.routes.forEach((r, i) => {
     const on = i === state.selected;
-    const line = L.polyline(r.points, { color: on ? '#ff7a1a' : '#7d8794', weight: on ? 6 : 4, opacity: on ? 0.95 : 0.6 });
+    const line = L.polyline(r.points, { color: on ? '#e3a72f' : '#8a8477', weight: on ? 6 : 4, opacity: on ? 0.95 : 0.6 });
     if (on) L.polyline(r.points, { color: '#000', weight: 9, opacity: 0.35 }).addTo(routeLayer);
     line.on('click', () => { state.selected = i; drawRoutes(); });
     line.addTo(routeLayer);
@@ -486,8 +486,8 @@ async function startNav() {
   $('#nav-off').hidden = true;
   routeLayer.clearLayers();
   L.polyline(route.points, { color: '#000', weight: 10, opacity: 0.35 }).addTo(routeLayer);
-  navState.line = L.polyline(route.points, { color: '#ff7a1a', weight: 7 }).addTo(routeLayer);
-  navState.done = L.polyline([], { color: '#7d8794', weight: 7 }).addTo(routeLayer);
+  navState.line = L.polyline(route.points, { color: '#e3a72f', weight: 7 }).addTo(routeLayer);
+  navState.done = L.polyline([], { color: '#8a8477', weight: 7 }).addTo(routeLayer);
   try { navState.wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
   speak('Starting ride. ' + (route.maneuvers[0]?.pre || ''));
   navState.watch = navigator.geolocation.watchPosition(onFix, () => ($('#nav-text').textContent = 'GPS signal lost…'), { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
