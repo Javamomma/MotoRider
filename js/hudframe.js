@@ -37,7 +37,8 @@ export function toNavFrame(guide, u, { eta = '', ride = '', now = Date.now() } =
     ride,
   };
   const after = ms[u.nextIndex + 1];
-  if (after && state === 'navigating') {
+  // Leaving a roundabout is part of the same move.
+  if (after && after.type !== 27 && state === 'navigating') {
     const last = guide.cum.length - 1;
     const gap = guide.cum[Math.min(after.idx, last)] - guide.cum[Math.min(u.next.idx, last)];
     if (gap < THEN_WINDOW_M) frame.then = { icon: iconFor(after.type) };

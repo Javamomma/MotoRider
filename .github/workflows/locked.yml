@@ -1,0 +1,85 @@
+name: Locked phone
+
+# Rides a recorded route on simulated phones and checks that every turn is spoken: on Android with the screen locked and
+# the phone in deep sleep, on iPhone with ZAMA behind another app. Short on pull requests, 30 minutes when run by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Length of the ride
+        default: '30'
+  pull_request:
+    paths: ['android/**', 'ios/**', 'js/nav.js', 'js/ride.js', 'js/app.js', 'tests/phone/**', '.github/workflows/locked.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: locked-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MINUTES: ${{ inputs.minutes || '7' }}
+
+jobs:
+  android:
+    name: Android, locked
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run sync
+      - run: ./gradlew --no-daemon assembleDebug
+        working-directory: android
+      - name: Start a phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          image='system-images;android-35;google_apis;x86_64'
+          yes | sdkmanager --install emulator platform-tools "$image" > /dev/null
+          echo no | avdmanager create avd -n phone -k "$image" -d pixel_7
+          nohup emulator -avd phone -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -camera-back none > emulator.log 2>&1 &
+          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 20
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - run: node tests/phone/android.mjs android/app/build/outputs/apk/debug/app-debug.apk phone-out "$MINUTES"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: locked-android
+          path: |
+            phone-out
+            emulator.log
+
+  iphone:
+    name: iPhone, in the background
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run sync
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
+      - run: node tests/phone/iphone.mjs build/Build/Products/Debug-iphonesimulator/App.app phone-out "$MINUTES"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: locked-iphone
+          path: phone-out

@@ -50,6 +50,8 @@ jobs:
       - name: Use the signing key
         if: github.ref == 'refs/heads/main'
         run: echo "ZAMA_KEYSTORE=$GITHUB_WORKSPACE/zama-sideload.jks" >> "$GITHUB_ENV"
+      - name: Guidance on Android says what the website says
+        run: node scripts/guidance-vectors.mjs vectors.json && cd android && GUIDANCE_VECTORS="$GITHUB_WORKSPACE/vectors.json" ./gradlew --no-daemon testDebugUnitTest
       - name: Build
         working-directory: android
         env:
@@ -87,6 +89,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run sync
+      - name: Guidance on iPhone says what the website says
+        run: |
+          node scripts/guidance-vectors.mjs vectors.json
+          swiftc -O ios/GuidanceCheck/main.swift ios/App/App/Guidance.swift -o guidance-check
+          ./guidance-check vectors.json
       # Unsigned, for the simulator: proves the iPhone app compiles. Signed builds for TestFlight need the Apple Developer account.
       - name: Build
-        run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -40
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -40

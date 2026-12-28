@@ -178,3 +178,15 @@ export function nearestIndex(points, p, from = 0, to = points.length) {
   }
   return { index: best, distance: bestD };
 }
+
+/** Sun's height above the horizon in degrees (good to about half a degree). */
+export function sunElevation([lat, lon], date = new Date()) {
+  const n = date.getTime() / 86400000 - 10957.5; // days since noon on 1 Jan 2000
+  const g = rad((357.528 + 0.9856003 * n) % 360);
+  const ecl = rad(280.46 + 0.9856474 * n + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g));
+  const tilt = rad(23.439 - 0.0000004 * n);
+  const dec = Math.asin(Math.sin(tilt) * Math.sin(ecl));
+  const ra = Math.atan2(Math.cos(tilt) * Math.sin(ecl), Math.cos(ecl));
+  const sidereal = rad((280.46062 + 360.98564737 * n + lon) % 360);
+  return deg(Math.asin(Math.sin(rad(lat)) * Math.sin(dec) + Math.cos(rad(lat)) * Math.cos(dec) * Math.cos(sidereal - ra)));
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon: the Horizon mark in one colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#ffffff" android:pathData="M7,10 a5,5 0 0,1 10,0 z" />
+    <path android:strokeColor="#ffffff" android:strokeWidth="1.6" android:strokeLineCap="round" android:pathData="M3,11.6 H21" />
+    <path android:strokeColor="#ffffff" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M12,12.2 C16,14.4 6.5,16 11.6,18 C15.5,19.4 10,20.4 9.2,22" />
+</vector>

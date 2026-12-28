@@ -1,8 +1,10 @@
 import { planRide, requestRoutes, DEFAULT_ENDPOINT } from './routing.js';
-import { twistLabel, nearestIndex } from './geo.js';
+import { twistLabel, nearestIndex, sunElevation } from './geo.js';
 import { Guidance, maneuverIcon } from './nav.js';
 import { shareUrl, rideFromHash, toGpx, savedRides } from './share.js';
-import { HudPublisher, toNavFrame } from './hudframe.js';
+import { HudPublisher, toNavFrame, iconFor, roundDist } from './hudframe.js';
+import { arrowSvg, formatDist, streetOf } from './hudview.js';
+import { NativeRide, WebRide, rideInProgress } from './ride.js';
 
 const L = window.L;
 // Inside the installed app (Capacitor) the page is served from the phone itself, so links to share point at the website.
@@ -12,7 +14,7 @@ const $ = (s) => document.querySelector(s);
 
 // ---------- settings ----------
 const SETTINGS_KEY = 'motorider.settings.v1';
-const settings = Object.assign({ units: 'mi', tiles: 'osm', endpoint: '', hudUrl: '', hudKey: '' }, (() => {
+const settings = Object.assign({ units: 'mi', tiles: 'osm', endpoint: '', hudUrl: '', hudKey: '', reroute: 'auto' }, (() => {
   try { return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; } catch { return {}; }
 })());
 const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* ignore */ } };
@@ -69,10 +71,20 @@ const pinLayer = L.layerGroup().addTo(map);
 let meMarker = null;
 let myPos = null;
 
-function showMe(p) {
+/** A dot, or while riding an arrow pointing the way we are going (north is up). */
+function showMe(p, heading = null, speed = 0) {
   myPos = p;
-  if (!meMarker) meMarker = L.marker(p, { icon: L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [18, 18] }), interactive: false, zIndexOffset: 1000 }).addTo(map);
-  else meMarker.setLatLng(p);
+  const riding = document.body.classList.contains('riding');
+  if (meMarker && meMarker.riding !== riding) { map.removeLayer(meMarker); meMarker = null; }
+  if (!meMarker) {
+    const icon = riding
+      ? L.divIcon({ className: '', html: '<div class="me-arrow"><svg viewBox="-50 -50 100 100"><path d="M0 -38 L30 34 L0 18 L-30 34 Z" fill="#1c1b19" stroke="#f5ecd7" stroke-width="7" stroke-linejoin="round"/></svg></div>', iconSize: [52, 52] })
+      : L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [18, 18] });
+    meMarker = L.marker(p, { icon, interactive: false, zIndexOffset: 1000 }).addTo(map);
+    meMarker.riding = riding;
+  } else meMarker.setLatLng(p);
+  // Standing still, the phone's heading wanders: keep the last one.
+  if (riding && heading != null && speed > 1) meMarker.getElement().querySelector('svg').style.transform = `rotate(${heading}deg)`;
 }
 
 function locateOnce() {
@@ -450,6 +462,7 @@ $('#btn-settings').onclick = () => {
   $('#set-units').value = settings.units;
   $('#set-tiles').value = settings.tiles;
   $('#set-endpoint').value = settings.endpoint;
+  $('#set-reroute').value = settings.reroute;
   $('#set-hud-url').value = settings.hudUrl;
   $('#set-hud-key').value = settings.hudKey;
   $('#dlg-settings').showModal();
@@ -459,6 +472,7 @@ $('#dlg-settings').addEventListener('close', () => {
   settings.units = $('#set-units').value;
   settings.tiles = $('#set-tiles').value;
   settings.endpoint = $('#set-endpoint').value;
+  settings.reroute = $('#set-reroute').value;
   settings.hudUrl = $('#set-hud-url').value.trim();
   settings.hudKey = $('#set-hud-key').value.trim();
   saveSettings();
@@ -471,104 +485,299 @@ $('#dlg-settings').addEventListener('close', () => {
   }
 });
 
-// ---------- navigation ----------
+// ---------- riding ----------
 let navState = null;
+const ROUTE_COLOR = '#e3a72f';
+const REROUTE_AFTER_MS = 12000; // long enough to pull into a fuel stop without being sent elsewhere
+const REROUTE_AGAIN_MS = 45000;
 
-async function startNav() {
-  const route = state.routes[state.selected];
-  if (!route) return;
-  if (!navigator.geolocation) return toast('GPS is not available on this device');
-  navState = { route, guide: new Guidance(route), follow: true, muted: false, wakeLock: null };
-  navState.hud = new HudPublisher({ url: settings.hudUrl, key: settings.hudKey });
+const ridePlugin = () => (NATIVE && window.Capacitor.isPluginAvailable?.('Ride') ? window.Capacitor.Plugins.Ride || window.Capacitor.registerPlugin?.('Ride') : null);
+
+/** Starts guidance on `route`. `resume` picks up an earlier ride: { along, attach } (attach: the phone is still guiding it). */
+async function startNav(route = state.routes[state.selected], resume = null) {
+  if (!route || navState) return;
+  const hooks = { onFix, onSignal, onStopped: (log) => finishNav(log) };
+  const plugin = ridePlugin();
+  const nav = {
+    route, follow: true, muted: !!resume?.muted, wakeLock: null, offSince: 0, rerouteAt: 0,
+    engine: plugin ? new NativeRide(plugin, hooks) : new WebRide(hooks),
+    hud: new HudPublisher({ url: settings.hudUrl, key: settings.hudKey }),
+    startAlong: resume?.along || 0, ridden: 0, turns: 0, announced: 0,
+  };
+  navState = nav;
+  const opts = { units: settings.units, opening: resume ? 'Guidance resumed.' : 'Ride started.', along: resume?.along || 0 };
+  nav.guide = new Guidance(route, opts);
+  showNav();
+  try {
+    if (resume?.attach) {
+      await nav.engine.attach();
+      if (resume.fix) onFix(resume.fix);
+    } else {
+      const { warnings = [] } = (await nav.engine.start(route, { ...opts, name: state.rideName, muted: false })) || {};
+      if (warnings.length) toast(warnings.join(' '), 9000);
+    }
+  } catch (e) {
+    hideNav();
+    toast(e.message, 7000);
+    return;
+  }
+  if (navState !== nav) return;
+  rideInProgress.save({ route, name: state.rideName, prefs: lastPrefs });
+  rideInProgress.progress(nav.startAlong);
+  try { nav.wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
+}
+
+function showNav() {
   $('#planner').hidden = true;
   $('#results').hidden = true;
+  $('#resume').hidden = true;
   $('#nav').hidden = false;
-  $('#nav-off').hidden = true;
-  routeLayer.clearLayers();
-  L.polyline(route.points, { color: '#000', weight: 10, opacity: 0.35 }).addTo(routeLayer);
-  navState.line = L.polyline(route.points, { color: '#e3a72f', weight: 7 }).addTo(routeLayer);
-  navState.done = L.polyline([], { color: '#8a8477', weight: 7 }).addTo(routeLayer);
-  try { navState.wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
-  speak('Starting ride. ' + (route.maneuvers[0]?.pre || ''));
-  navState.watch = navigator.geolocation.watchPosition(onFix, () => ($('#nav-text').textContent = 'GPS signal lost…'), { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+  $('#nav').dataset.state = 'wait';
+  $('#nav-arrow').innerHTML = arrowSvg('straight');
+  $('#nav-dist').textContent = '';
+  $('#nav-street').textContent = 'Waiting for GPS';
+  $('#nav-then').hidden = true;
+  $('#btn-reroute').hidden = true;
+  $('#nav-speed-unit').textContent = settings.units === 'km' ? 'km/h' : 'mph';
+  $('#btn-mute').setAttribute('aria-pressed', String(navState.muted));
+  askToEnd(false);
+  document.body.classList.add('riding');
+  document.body.style.setProperty('--nav-foot', `${$('#nav-foot').offsetHeight}px`);
+  drawRide();
   map.on('dragstart', pauseFollow);
 }
+
+function drawRide() {
+  const pts = navState.route.points;
+  routeLayer.clearLayers();
+  navState.casing = L.polyline(pts, { color: '#1c1b19', weight: 15, opacity: 0.9 }).addTo(routeLayer);
+  navState.done = L.polyline([], { color: '#8a8477', weight: 9 }).addTo(routeLayer);
+  navState.line = L.polyline(pts, { color: ROUTE_COLOR, weight: 9 }).addTo(routeLayer);
+}
+
 const pauseFollow = () => navState && (navState.follow = false);
 
-function onFix(pos) {
-  const p = [pos.coords.latitude, pos.coords.longitude];
-  showMe(p);
-  const u = navState.guide.update(p);
-  const r = navState.route;
-  $('#nav-icon').textContent = maneuverIcon(u.next.type);
-  $('#nav-dist').textContent = fmtDist(u.distanceToNext);
-  $('#nav-text').textContent = u.next.instruction;
+/** Keeps the rider in the middle of the strip of map between the two panels, a little low so more of the road ahead shows. */
+function followRider(p, animate = true) {
+  const zoom = Math.max(map.getZoom(), 15), size = map.getSize();
+  const wide = size.x > size.y && size.y <= 560;
+  const top = wide ? 0 : $('#nav-turn').offsetHeight, bottom = wide ? 0 : $('#nav-foot').offsetHeight;
+  const left = wide ? $('#nav-turn').offsetWidth : 0, right = wide ? $('#nav-foot').offsetWidth : 0;
+  const at = L.point(left + (size.x - left - right) / 2, top + (size.y - top - bottom) * 0.6);
+  map.setView(map.unproject(map.project(p, zoom).add(size.divideBy(2)).subtract(at), zoom), zoom, { animate });
+}
+
+function onSignal({ lost, denied }) {
+  if (!navState || lost === false) return;
+  $('#nav').dataset.state = 'wait';
+  $('#nav-dist').textContent = '';
+  $('#nav-street').textContent = denied ? 'Allow location to be guided' : 'Looking for GPS';
+}
+
+function onFix(fix) {
+  const nav = navState;
+  if (!nav) return;
+  const p = [fix.lat, fix.lon];
+  // The phone's own guidance knows best where we are, for instance after this page slept through part of the ride.
+  if (Number.isFinite(fix.along) && Math.abs(fix.along - nav.guide.along) > 100) nav.guide.settle(fix.along);
+  const u = nav.guide.update(p, fix);
+  nav.last = u;
+  if (u.speak && !nav.engine.speaks) nav.engine.say(u.speak, u.cue);
+  const r = nav.route;
   const secLeft = r.seconds * (u.remainingM / (r.km * 1000));
   const eta = new Date(Date.now() + secLeft * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  $('#nav-remaining').textContent = `${fmtDist(u.remainingM)} · arrive ${eta}`;
-  $('#nav-off').hidden = !u.offRoute;
-  navState.line.setLatLngs(r.points.slice(u.idx));
-  navState.done.setLatLngs(r.points.slice(0, u.idx + 1));
-  if (u.speak) speak(u.speak);
-  navState.hud.publish(toNavFrame(navState.guide, u, { eta, ride: state.rideName }));
-  if (navState.follow) map.setView(p, Math.max(map.getZoom(), 15), { animate: true });
-  if (u.arrived && !navState.arrived) {
-    navState.arrived = true;
-    speak('You have arrived. Enjoy!');
-    $('#nav-text').textContent = 'You have arrived 🏁';
+  nav.hud.publish(toNavFrame(nav.guide, u, { eta, ride: state.rideName }));
+  if (Date.now() - (nav.savedAt || 0) > 10000) { nav.savedAt = Date.now(); rideInProgress.progress(u.along); }
+  watchOffRoute(u);
+  showMe(p, fix.heading, fix.speed);
+  // Locked or in a pocket: nothing to draw.
+  if (document.hidden) return;
+  drawFix(p, fix, u, eta);
+}
+
+function drawFix(p, fix, u, eta) {
+  const nav = navState, units = settings.units;
+  const mode = u.arrived ? 'arrived' : u.offRoute ? 'off' : u.now ? 'now' : 'ride';
+  $('#nav').dataset.state = mode;
+  const frame = toNavFrame(nav.guide, u);
+  $('#nav-arrow').innerHTML = arrowSvg(mode === 'arrived' ? 'arrive' : mode === 'off' ? 'uturn' : iconFor(u.next.type));
+  if (mode === 'ride' || mode === 'now') {
+    const d = formatDist(roundDist(u.distanceToNext), units);
+    $('#nav-dist').innerHTML = `${d.value}<small>${d.unit}</small>`;
+    $('#nav-street').textContent = streetOf(u.next.alert || u.next.instruction);
+  } else {
+    $('#nav-dist').textContent = '';
+    $('#nav-street').textContent = mode === 'arrived' ? 'You have arrived' : nav.rerouting ? 'Finding a new way' : 'Off the route';
+  }
+  $('#nav-then').hidden = !frame.then;
+  if (frame.then) $('#nav-then svg').innerHTML = arrowSvg(frame.then.icon);
+  $('#btn-reroute').hidden = mode !== 'off' || !!nav.rerouting;
+  $('#nav-speed').textContent = Math.round(Math.max(0, fix.speed || 0) * (units === 'km' ? 3.6 : 2.23694));
+  const left = formatDist(u.remainingM, units);
+  $('#nav-left').textContent = left.value;
+  $('#nav-left-unit').textContent = `${left.unit} to go`;
+  $('#nav-eta').textContent = eta.replace(/\s?[AP]M$/i, '');
+  document.body.classList.toggle('night', sunElevation(p) < -2);
+  nav.line.setLatLngs([...(u.offRoute ? [] : [p]), ...nav.route.points.slice(u.idx + 1)]);
+  nav.done.setLatLngs(nav.route.points.slice(0, u.idx + 1));
+  if (nav.follow) followRider(p);
+}
+
+// ---------- leaving the route ----------
+function watchOffRoute(u) {
+  const nav = navState, now = Date.now();
+  if (!u.offRoute || u.arrived) { nav.offSince = 0; return; }
+  nav.offSince ||= now;
+  // Before reaching the start there is nothing to rejoin: the rider is on the way to it.
+  if (settings.reroute === 'auto' && nav.guide.joined && now - nav.offSince > REROUTE_AFTER_MS && now - nav.rerouteAt > REROUTE_AGAIN_MS) reroute(true);
+}
+
+async function reroute(quiet = false) {
+  const nav = navState;
+  if (!nav || !myPos || nav.rerouting) return;
+  nav.rerouting = true;
+  nav.rerouteAt = Date.now();
+  const r = nav.route;
+  // Keep the stops and via points we haven't reached yet.
+  const ahead = (r.locations || []).slice(1).filter((l, i, arr) => i === arr.length - 1 || nearestIndex(r.points, [l.lat, l.lon]).index > nav.guide.idx);
+  const end = r.points[r.points.length - 1];
+  if (!ahead.length) ahead.push({ lat: end[0], lon: end[1] });
+  if (nav.last && !document.hidden) $('#nav-street').textContent = 'Finding a new way';
+  $('#btn-reroute').hidden = true;
+  try {
+    const [route] = await requestRoutes([{ lat: myPos[0], lon: myPos[1] }, ...ahead], lastPrefs, endpoint());
+    if (navState !== nav) return;
+    // Found the way back while we were asking: stay on the ride as planned.
+    if (quiet && !nav.last?.offRoute) return;
+    const opts = { units: settings.units, opening: 'New route.', along: 0 };
+    await nav.engine.replace(route, { ...opts, name: state.rideName, muted: nav.muted });
+    if (navState !== nav) return;
+    countRidden(nav);
+    nav.route = route;
+    nav.guide = new Guidance(route, opts);
+    nav.startAlong = 0;
+    nav.offSince = 0;
+    state.routes = [route];
+    state.selected = 0;
+    rideInProgress.save({ route, name: state.rideName, prefs: lastPrefs });
+    rideInProgress.progress(0);
+    drawRide();
+  } catch (e) {
+    if (!quiet) toast(e.message);
+  } finally {
+    nav.rerouting = false;
   }
 }
 
-function speak(text) {
-  if (!text || !navState || navState.muted || !('speechSynthesis' in window)) return;
-  speechSynthesis.cancel();
-  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+function countRidden(nav) {
+  nav.ridden += Math.max(0, nav.guide.along - nav.startAlong);
+  nav.turns += nav.guide.turns;
+  nav.announced += nav.guide.announced;
 }
 
-function stopNav() {
-  if (!navState) return;
-  navigator.geolocation.clearWatch(navState.watch);
-  navState.wakeLock?.release?.();
-  map.off('dragstart', pauseFollow);
-  speechSynthesis?.cancel();
-  navState.hud.close();
+// ---------- the end of a ride ----------
+function hideNav() {
+  const nav = navState;
+  if (!nav) return;
   navState = null;
+  nav.wakeLock?.release?.();
+  map.off('dragstart', pauseFollow);
+  nav.hud.close();
+  document.body.classList.remove('riding', 'night');
   $('#nav').hidden = true;
   $('#planner').hidden = false;
-  $('#results').hidden = false;
+  $('#results').hidden = !state.routes.length;
+  if (myPos) showMe(myPos);
   drawRoutes();
 }
 
-$('#btn-go').onclick = startNav;
-$('#btn-stop').onclick = stopNav;
-$('#btn-recenter').onclick = () => { if (!navState) return; navState.follow = true; if (myPos) map.setView(myPos, 16); };
+async function stopNav() {
+  const nav = navState;
+  if (!nav) return;
+  let log = {};
+  try { log = (await nav.engine.stop()) || {}; } catch { /* already stopped */ }
+  finishNav(log);
+}
+
+/** Also called when the ride is ended from the lock screen, or by itself after arriving. */
+function finishNav(log = {}) {
+  const nav = navState;
+  if (!nav) return;
+  nav.engine.release?.();
+  countRidden(nav);
+  rideInProgress.clear();
+  hideNav();
+  showRideLog({ metres: nav.ridden, turns: nav.turns, announced: nav.announced, ...log });
+}
+
+/** The short account of a ride. On test rides it answers: was every turn spoken, did GPS hold, what did it cost in battery? */
+function showRideLog(log) {
+  if (!(log.metres > 200)) return; // started and stopped again
+  const rows = [['Distance', fmtDist(log.metres)], ['Time', fmtTime(log.seconds || 0)]];
+  if (log.turns) rows.push(['Turns announced', `${log.announced} of ${log.turns}`]);
+  if (log.batteryStart != null && log.batteryEnd != null) rows.push(['Battery', `${log.batteryStart}% to ${log.batteryEnd}%`]);
+  if (log.longestGapS > 10) rows.push(['Longest time without GPS', `${Math.round(log.longestGapS)} s`]);
+  $('#done-name').textContent = state.rideName;
+  $('#done-list').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  $('#dlg-done').showModal();
+}
+
+let endTimer;
+function askToEnd(ask) {
+  clearTimeout(endTimer);
+  $('#nav-buttons').hidden = ask;
+  $('#nav-confirm').hidden = !ask;
+  if (ask) endTimer = setTimeout(() => askToEnd(false), 6000);
+}
+
+$('#btn-go').onclick = () => startNav();
+$('#btn-stop').onclick = () => (navState?.last?.arrived || !navState?.last ? stopNav() : askToEnd(true));
+$('#btn-keep').onclick = () => askToEnd(false);
+$('#btn-end').onclick = stopNav;
+$('#btn-recenter').onclick = () => { if (!navState) return; navState.follow = true; if (myPos) followRider(myPos); };
 $('#btn-mute').onclick = () => {
+  if (!navState) return;
   navState.muted = !navState.muted;
-  $('#btn-mute').textContent = navState.muted ? '🔇' : '🔊';
-  if (navState.muted) speechSynthesis?.cancel();
+  $('#btn-mute').setAttribute('aria-pressed', String(navState.muted));
+  navState.engine.setMuted(navState.muted);
 };
-$('#btn-reroute').onclick = async () => {
-  if (!navState || !myPos) return;
-  const r = navState.route;
-  // Keep the stops and via points we haven't reached yet.
-  const ahead = r.locations.slice(1).filter((l, i, arr) => i === arr.length - 1 || nearestIndex(r.points, [l.lat, l.lon]).index > navState.guide.idx);
-  $('#nav-text').textContent = 'Rerouting…';
-  try {
-    const [route] = await requestRoutes([{ lat: myPos[0], lon: myPos[1] }, ...ahead], lastPrefs, endpoint());
-    stopNav();
-    state.routes = [route];
-    state.selected = 0;
-    await startNav();
-  } catch (e) {
-    toast(e.message);
-  }
-};
+$('#btn-reroute').onclick = () => reroute();
 document.addEventListener('visibilitychange', async () => {
   // The OS drops the wake lock when the app is backgrounded; take it back.
   if (navState && document.visibilityState === 'visible' && (!navState.wakeLock || navState.wakeLock.released)) {
     try { navState.wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* ignore */ }
   }
 });
+
+/** After a crash, a reload or a flat battery: carry on where the ride was. True when it did, or offered to. */
+async function pickUpRide() {
+  const saved = rideInProgress.load();
+  const status = await ridePlugin()?.status().catch(() => null);
+  if (!saved) {
+    if (status?.active) ridePlugin().stop(); // guiding a ride this page knows nothing about
+    return false;
+  }
+  const carryOn = (resume) => {
+    state.rideName = saved.name || 'Your ride';
+    state.routes = [saved.route];
+    state.selected = 0;
+    lastPrefs = saved.prefs || {};
+    return startNav(saved.route, resume);
+  };
+  if (status?.active) {
+    await carryOn({ along: status.fix?.along ?? saved.along, attach: true, fix: status.fix, muted: status.muted });
+    return true;
+  }
+  if (/ride=/.test(location.hash)) return false; // opened from a link: that is the ride wanted now
+  const left = saved.route.km * 1000 - saved.along;
+  $('#resume-text').textContent = `${saved.name || 'Your ride'}, ${fmtDist(Math.max(0, left))} to go.`;
+  $('#planner').classList.add('collapsed');
+  $('#btn-collapse').textContent = '▾';
+  $('#resume').hidden = false;
+  $('#btn-resume').onclick = () => { $('#resume').hidden = true; carryOn({ along: saved.along }); };
+  $('#btn-forget').onclick = () => { $('#resume').hidden = true; rideInProgress.clear(); };
+  return true;
+}
 
 // ---------- boot ----------
 renderStops();
@@ -577,13 +786,13 @@ locateOnce().then((p) => map.getZoom() < 6 && map.setView(p, 11)).catch(() => {}
 
 function loadFromHash() {
   try {
-    const ride = rideFromHash(location.hash);
+    const ride = !navState && rideFromHash(location.hash);
     if (ride) openRide(ride);
   } catch (e) {
     status('That ride link looks broken. Ask for it to be sent again.', true);
   }
 }
-loadFromHash();
+pickUpRide().then((busy) => busy || loadFromHash());
 window.addEventListener('hashchange', loadFromHash);
 
 // The installed app carries its own files; the offline cache is for the website.

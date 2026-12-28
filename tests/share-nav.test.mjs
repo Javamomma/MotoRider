@@ -56,6 +56,8 @@ test('guidance tracks progress, announces turns once, and flags off-route', () =
   assert.equal(u.next.instruction, 'Turn right onto Ridge Road.');
   assert.ok(Math.abs(u.distanceToNext - 3000) < 5);
 
+  assert.equal(u.cue, 'start');
+  for (let i = 1; i < 45; i++) assert.equal(g.update(pts[i]).speak, null);
   u = g.update(pts[45]); // 750 m before the turn
   assert.match(u.speak, /^In half a mile, turn right/);
   assert.equal(g.update(pts[46]).speak, null);
@@ -65,7 +67,10 @@ test('guidance tracks progress, announces turns once, and flags off-route', () =
   const away = destination(pts[70], 90, 300);
   assert.equal(g.update(away).offRoute, false);
   g.update(away);
-  assert.equal(g.update(away).offRoute, true);
+  u = g.update(away);
+  assert.equal(u.offRoute, true);
+  assert.equal(u.speak, 'You are off the route.');
+  assert.match(g.update(pts[72]).speak, /^Back on the route\. In 0\.9 miles, /);
   assert.equal(g.update(pts[100]).arrived, true);
 });
 
@@ -73,6 +78,10 @@ test('spoken distances', () => {
   assert.equal(spokenDistance(800), 'half a mile');
   assert.equal(spokenDistance(5000), '3.1 miles');
   assert.equal(spokenDistance(100), '300 feet');
+  assert.equal(spokenDistance(1600), '1 mile');
+  assert.equal(spokenDistance(5000, 'km'), '5 kilometers');
+  assert.equal(spokenDistance(980, 'km'), '1 kilometer');
+  assert.equal(spokenDistance(410, 'km'), '400 meters');
 });
 
 test('share links keep which via points the planner made', () => {
