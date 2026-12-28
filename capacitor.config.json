@@ -4,5 +4,6 @@
   "webDir": "www",
   "backgroundColor": "#1c1b19",
   "android": { "backgroundColor": "#1c1b19" },
-  "ios": { "backgroundColor": "#1c1b19", "contentInset": "never" }
+  "ios": { "backgroundColor": "#1c1b19", "contentInset": "never" },
+  "plugins": { "SystemBars": { "style": "DARK" } }
 }

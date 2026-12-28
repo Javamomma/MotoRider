@@ -19,6 +19,7 @@ adb('install', '-r', apk);
 for (const p of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS']) sh(`pm grant ${PKG} android.permission.${p}`);
 sh('settings put secure location_mode 3');
 sh('svc power stayon false');
+sh('locksettings set-pin 1111');
 adb('logcat', '-c');
 const lines = [];
 const log = spawn('adb', ['logcat', '-v', 'epoch', '-s', 'ZAMA-ride:V', 'AndroidRuntime:E']);
@@ -46,6 +47,9 @@ async function page(expression) {
 shot('1-open');
 await page(rideScript());
 
+for (let i = 0; i < 60 && !lines.some((l) => l.includes('say [start]')); i++) { fix(0, 0); await sleep(1000); }
+check(lines.some((l) => l.includes('say [start]')), 'the ride started');
+
 const end = Math.min(total + 200, minutes * 60 * SPEED);
 const wakefulness = () => /mWakefulness=(\w+)/.exec(sh('dumpsys power'))?.[1];
 // A call comes in a minute or so into the ride, answered, over the top of a turn.
@@ -60,6 +64,7 @@ for (let i = 0, m = 0; m < end; i++, m = i * SPEED) {
     sh('dumpsys battery unplug');
     sh('input keyevent KEYCODE_SLEEP');
     await sleep(1000);
+    check(/mDreamingLockscreen=true|isKeyguardShowing=true|mShowingLockscreen=true|KeyguardShowing=true/.test(sh('dumpsys window') + sh('dumpsys activity activities')), 'the phone is locked');
     console.log(`   locked: ${wakefulness()}, deep sleep: ${sh('dumpsys deviceidle force-idle').trim()}`);
   }
   if (!called && m >= callAt) { called = true; adb('emu', 'gsm', 'call', '5551234567'); }
@@ -74,6 +79,9 @@ sh('input keyevent KEYCODE_WAKEUP');
 await sleep(1500);
 shot('3-lock-screen');
 sh('wm dismiss-keyguard');
+await sleep(1500);
+sh('input text 1111');
+sh('input keyevent KEYCODE_ENTER');
 await sleep(4000);
 fix(end);
 await sleep(2500);

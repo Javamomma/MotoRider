@@ -29,6 +29,8 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 16px/1.4 "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
 #map { position: fixed; inset: 0; }
+/* Keeps the phone's clock and battery readable over a light map. */
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--safe-top); background: var(--bg); z-index: 1000; }
 
 button, input, select { font: inherit; color: inherit; }
 button {

@@ -157,7 +157,10 @@ public class Guidance {
             if (u.offRoute) u.speak = opening + " Head for the start of the route.";
             else if (u.now && !last) u.speak = opening + " " + sayTurn(nextIndex, v);
             else if (along < 50) u.speak = opening + " " + maneuvers.get(0).pre;
-            else u.speak = opening + " " + describe(nextIndex, u.distanceToNext, u.now, v);
+            else {
+                u.speak = opening + " " + describe(nextIndex, u.distanceToNext, u.now, v);
+                if (u.distanceToNext <= earlyAlertM(v)) early.add(nextIndex);
+            }
         } else if (u.offRoute) {
             if (!wasOff && joined) {
                 u.cue = "off";

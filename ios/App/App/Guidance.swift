@@ -130,6 +130,7 @@ final class Guidance {
                 u.speak = "\(opening) \(maneuvers[0].pre)"
             } else {
                 u.speak = "\(opening) \(describe(nextIndex, u.distanceToNext, now: u.now, speed: v))"
+                if u.distanceToNext <= Guidance.earlyAlertM(v) { early.insert(nextIndex) }
             }
         } else if u.offRoute {
             if !wasOff && joined {

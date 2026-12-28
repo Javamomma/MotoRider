@@ -1,5 +1,5 @@
 import { planRide, requestRoutes, DEFAULT_ENDPOINT } from './routing.js';
-import { twistLabel, nearestIndex, sunElevation } from './geo.js';
+import { twistLabel, nearestIndex, bearing, sunElevation } from './geo.js';
 import { Guidance, maneuverIcon } from './nav.js';
 import { shareUrl, rideFromHash, toGpx, savedRides } from './share.js';
 import { HudPublisher, toNavFrame, iconFor, roundDist } from './hudframe.js';
@@ -596,7 +596,9 @@ function onFix(fix) {
   nav.hud.publish(toNavFrame(nav.guide, u, { eta, ride: state.rideName }));
   if (Date.now() - (nav.savedAt || 0) > 10000) { nav.savedAt = Date.now(); rideInProgress.progress(u.along); }
   watchOffRoute(u);
-  showMe(p, fix.heading, fix.speed);
+  // Some phones don't say which way they point: on the route, the road does.
+  const pts = r.points, i = Math.min(u.idx, pts.length - 2);
+  showMe(p, fix.heading ?? (u.offRoute ? null : bearing(pts[i], pts[i + 1])), fix.speed);
   // Locked or in a pocket: nothing to draw.
   if (document.hidden) return;
   drawFix(p, fix, u, eta);

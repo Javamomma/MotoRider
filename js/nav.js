@@ -135,7 +135,10 @@ export class Guidance {
       if (offRoute) speak = `${this.opening} Head for the start of the route.`;
       else if (now && !last) speak = `${this.opening} ${this.sayTurn(nextIndex, v)}`;
       else if (this.along < 50) speak = `${this.opening} ${ms[0].pre}`;
-      else speak = `${this.opening} ${this.describe(nextIndex, distanceToNext, now, v)}`;
+      else {
+        speak = `${this.opening} ${this.describe(nextIndex, distanceToNext, now, v)}`;
+        if (distanceToNext <= earlyAlertM(v)) this.early.add(nextIndex);
+      }
     } else if (offRoute) {
       if (!this.wasOff && this.joined) { cue = 'off'; speak = 'You are off the route.'; }
     } else if (last && remainingM < 40) {
