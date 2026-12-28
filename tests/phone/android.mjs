@@ -52,6 +52,7 @@ check(lines.some((l) => l.includes('say [start]')), 'the ride started');
 
 const end = Math.min(total + 200, minutes * 60 * SPEED);
 const wakefulness = () => /mWakefulness=(\w+)/.exec(sh('dumpsys power'))?.[1];
+const isLocked = () => /deviceLocked=1/.test(sh('dumpsys trust'));
 // A call comes in a minute or so into the ride, answered, over the top of a turn.
 const callAt = 2900, callEnds = callAt + 900;
 let called = false, hungUp = false, locked = false, awakeWhileLocked = 0;
@@ -62,9 +63,9 @@ for (let i = 0, m = 0; m < end; i++, m = i * SPEED) {
     locked = true;
     shot('2-riding');
     sh('dumpsys battery unplug');
-    sh('input keyevent KEYCODE_SLEEP');
-    await sleep(1000);
-    check(/mDreamingLockscreen=true|isKeyguardShowing=true|mShowingLockscreen=true|KeyguardShowing=true/.test(sh('dumpsys window') + sh('dumpsys activity activities')), 'the phone is locked');
+    sh('input keyevent KEYCODE_POWER'); // the button on the side: off and locked at once
+    await sleep(2000);
+    check(isLocked(), 'the phone is locked');
     console.log(`   locked: ${wakefulness()}, deep sleep: ${sh('dumpsys deviceidle force-idle').trim()}`);
   }
   if (!called && m >= callAt) { called = true; adb('emu', 'gsm', 'call', '5551234567'); }
@@ -78,6 +79,10 @@ console.log(`rode ${Math.round(end)} m in ${Math.round((Date.now() - began) / 10
 sh('input keyevent KEYCODE_WAKEUP');
 await sleep(1500);
 shot('3-lock-screen');
+check(isLocked(), 'still locked at the end');
+sh('uiautomator dump /sdcard/lock.xml');
+const lockScreen = sh('cat /sdcard/lock.xml');
+check(/(mi|ft) · /.test(lockScreen), 'the next turn is on the lock screen');
 sh('wm dismiss-keyguard');
 await sleep(1500);
 sh('input text 1111');

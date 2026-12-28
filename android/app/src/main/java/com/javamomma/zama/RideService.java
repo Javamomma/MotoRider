@@ -122,7 +122,10 @@ public class RideService extends Service implements LocationListener {
         locations = (LocationManager) getSystemService(LOCATION_SERVICE);
         NotificationManager notes = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(CHANNEL, "Ride guidance", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel channel = new NotificationChannel(CHANNEL, "Ride guidance", NotificationManager.IMPORTANCE_DEFAULT);
+            // Low importance would be the usual way to keep it quiet, but Android leaves those off the lock screen.
+            channel.setSound(null, null);
+            channel.enableVibration(false);
             channel.setDescription("Shows the next turn while you ride");
             channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             notes.createNotificationChannel(channel);
