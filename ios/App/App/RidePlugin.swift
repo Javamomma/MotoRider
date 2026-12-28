@@ -8,6 +8,7 @@ public class RidePlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "Ride"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "locate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setMuted", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise)
@@ -55,6 +56,19 @@ public class RidePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Where am I? Asked here rather than in the page, where iOS would ask permission a second time, for "localhost".
+    @objc func locate(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.session.locate { place in
+                guard let place = place else {
+                    call.reject("Could not get your location. Allow it in Settings, under ZAMA, Location.")
+                    return
+                }
+                call.resolve(["lat": place.coordinate.latitude, "lon": place.coordinate.longitude])
+            }
+        }
+    }
+
     @objc func setMuted(_ call: CAPPluginCall) {
         let muted = call.getBool("muted", false)
         DispatchQueue.main.async {
@@ -91,9 +105,14 @@ class MainViewController: CAPBridgeViewController {
     private func runTestScript() {
         guard let path = ProcessInfo.processInfo.environment["ZAMA_TEST_SCRIPT"],
               let script = try? String(contentsOfFile: path, encoding: .utf8) else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
-            self.webView?.evaluateJavaScript(script) { _, error in
-                if let error = error { rideLog.error("test script: \(error.localizedDescription, privacy: .public)") }
+        // The first start of a simulator is slow: wait for the page to be there.
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { timer in
+            self.webView?.evaluateJavaScript("document.readyState === 'complete' && !!document.querySelector('#btn-go')?.onclick") { ready, _ in
+                guard ready as? Bool == true, timer.isValid else { return }
+                timer.invalidate()
+                self.webView?.evaluateJavaScript(script) { result, error in
+                    rideLog.notice("test script: \(String(describing: result), privacy: .public) \(error?.localizedDescription ?? "", privacy: .public)")
+                }
             }
         }
     }

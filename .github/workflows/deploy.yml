@@ -20,9 +20,8 @@ jobs:
       - run: npm test
       - name: Ride a recorded route through the page
         run: |
-          npm install --no-save playwright@1.56.1
-          npx playwright install --with-deps chromium
-          node tests/ui/riding.mjs ui-out
+          npm install --no-save --no-audit playwright-core@1.56.1
+          CHROME_CHANNEL=chrome node tests/ui/riding.mjs ui-out
       - if: always()
         uses: actions/upload-artifact@v4
         with:

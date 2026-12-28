@@ -95,7 +95,7 @@ const missing = expected.filter((t) => !spokenText.includes(t));
 console.log(`screen when unlocked: ${screen}\nride log shown: ${summary.replace(/\n/g, ' ')}\nsaid ${said.length}, heard ${heard}, held ${held.length}`);
 check(expected.length >= 5, `the ride has turns to announce (${expected.length})`);
 check(missing.length === 0, `every turn was called with the phone locked${missing.length ? `; missing: ${missing.join(' | ')}` : ''}`);
-check(heard >= said.length * 0.8, `the phone's voice finished the prompts (${heard} of ${said.length})`);
+check(heard > 0 && heard >= said.length * 0.8, `the phone's voice finished the prompts (${heard} of ${said.length})`);
 check(!said.some((s) => s.cue === 'off'), 'never "off the route"');
 check(held.length > 0, 'prompts were held during the phone call');
 check(said.some((s) => s.cue === 'back'), 'the rider was caught up after the call');

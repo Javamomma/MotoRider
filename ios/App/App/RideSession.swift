@@ -24,7 +24,8 @@ final class RideSession: NSObject, CLLocationManagerDelegate {
     private var latestSpeed = 0.0
     private(set) var latestFix: [String: Any]?
     private var watchdog: Timer?
-    private var permission: ((Bool) -> Void)?
+    private var permission: [(Bool) -> Void] = []
+    private var locating: [(CLLocation?) -> Void] = []
 
     private var heldForCall = false
     private var lost = false
@@ -56,7 +57,7 @@ final class RideSession: NSObject, CLLocationManagerDelegate {
         case .authorizedAlways, .authorizedWhenInUse:
             done(true)
         case .notDetermined:
-            permission = done
+            permission.append(done)
             manager.requestWhenInUseAuthorization()
         default:
             done(false)
@@ -64,9 +65,27 @@ final class RideSession: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        guard let done = permission, manager.authorizationStatus != .notDetermined else { return }
-        permission = nil
-        done(manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways)
+        guard manager.authorizationStatus != .notDetermined else { return }
+        let waiting = permission
+        permission = []
+        let allowed = manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways
+        waiting.forEach { $0(allowed) }
+    }
+
+    /// One position, for planning.
+    func locate(_ done: @escaping (CLLocation?) -> Void) {
+        askPermission { allowed in
+            guard allowed else { return done(nil) }
+            if let recent = self.manager.location, Date().timeIntervalSince(recent.timestamp) < 60 { return done(recent) }
+            self.locating.append(done)
+            self.manager.requestLocation()
+        }
+    }
+
+    private func located(_ place: CLLocation?) {
+        let waiting = locating
+        locating = []
+        waiting.forEach { $0(place) }
     }
 
     // MARK: start and stop
@@ -144,6 +163,7 @@ final class RideSession: NSObject, CLLocationManagerDelegate {
     // MARK: every second
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        located(locations.last)
         guard let l = locations.last, let g = guide, l.horizontalAccuracy >= 0 else { return }
         let now = Date()
         // The first answer can be an old position from before the ride.
@@ -195,6 +215,7 @@ final class RideSession: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        located(nil)
         rideLog.error("location: \(error.localizedDescription, privacy: .public)")
     }
 

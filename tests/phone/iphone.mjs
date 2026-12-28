@@ -31,8 +31,9 @@ fs.writeFileSync(script, rideScript());
 const start = at(0).p;
 sim(['location', 'booted', 'set', `${start[0]},${start[1]}`]);
 sim(['launch', 'booted', ID], { env: { ...process.env, SIMCTL_CHILD_ZAMA_TEST_SCRIPT: script } });
-for (let i = 0; i < 40 && !lines.some((l) => l.includes('started,')); i++) await sleep(1000);
+for (let i = 0; i < 120 && !lines.some((l) => l.includes('started,')); i++) await sleep(1000);
 check(lines.some((l) => l.includes('started,')), 'the ride started');
+if (problems.length) { shot('0-did-not-start'); log.kill(); process.exit(1); }
 
 const end = Math.min(total, minutes * 60 * SPEED);
 const way = [];
@@ -58,7 +59,7 @@ const missing = expected.filter((t) => !all.includes(t));
 console.log(`said ${said.length}, heard ${heard}`);
 check(expected.length >= 3, `the ride has turns to announce (${expected.length})`);
 check(missing.length === 0, `every turn was called from the background${missing.length ? `; missing: ${missing.join(' | ')}` : ''}`);
-check(heard >= said.length * 0.8, `the phone's voice finished the prompts (${heard} of ${said.length})`);
+check(heard > 0 && heard >= said.length * 0.8, `the phone's voice finished the prompts (${heard} of ${said.length})`);
 check(!said.some((s) => s.cue === 'off'), 'never "off the route"');
 fs.writeFileSync(`${out}/result.json`, JSON.stringify({ minutes: end / SPEED / 60, expected: expected.length, missing, said: said.length, heard, problems }, null, 1));
 process.exit(problems.length ? 1 : 0);

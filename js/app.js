@@ -12,6 +12,9 @@ const NATIVE = !!window.Capacitor?.isNativePlatform?.();
 const SHARE_BASE = NATIVE ? 'https://javamomma.github.io/MotoRider/' : location.href;
 const $ = (s) => document.querySelector(s);
 
+/** The app's own ride service (js/ride.js); null on the website. */
+const ridePlugin = () => (NATIVE && window.Capacitor.Plugins?.Ride) || null;
+
 // ---------- settings ----------
 const SETTINGS_KEY = 'motorider.settings.v1';
 const settings = Object.assign({ units: 'mi', tiles: 'osm', endpoint: '', hudUrl: '', hudKey: '', reroute: 'auto' }, (() => {
@@ -87,7 +90,13 @@ function showMe(p, heading = null, speed = 0) {
   if (riding && heading != null && speed > 1) meMarker.getElement().querySelector('svg').style.transform = `rotate(${heading}deg)`;
 }
 
-function locateOnce() {
+async function locateOnce() {
+  const plugin = ridePlugin();
+  if (plugin?.locate) {
+    const { lat, lon } = await plugin.locate();
+    showMe([lat, lon]);
+    return [lat, lon];
+  }
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error('Location is not available on this device.'));
     navigator.geolocation.getCurrentPosition(
@@ -490,8 +499,6 @@ let navState = null;
 const ROUTE_COLOR = '#e3a72f';
 const REROUTE_AFTER_MS = 12000; // long enough to pull into a fuel stop without being sent elsewhere
 const REROUTE_AGAIN_MS = 45000;
-
-const ridePlugin = () => (NATIVE && window.Capacitor.isPluginAvailable?.('Ride') ? window.Capacitor.Plugins.Ride || window.Capacitor.registerPlugin?.('Ride') : null);
 
 /** Starts guidance on `route`. `resume` picks up an earlier ride: { along, attach } (attach: the phone is still guiding it). */
 async function startNav(route = state.routes[state.selected], resume = null) {

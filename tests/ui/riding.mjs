@@ -10,7 +10,9 @@ import { fixtures, along } from '../drives.mjs';
 import { cumulative, destination } from '../../js/geo.js';
 import { shareUrl } from '../../js/share.js';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
+// Uses the Chrome that is already on the machine when CHROME_CHANNEL=chrome, else Playwright's own.
+const channel = process.env.CHROME_CHANNEL;
+const { chromium } = createRequire(import.meta.url)(channel ? 'playwright-core' : 'playwright');
 const root = new URL('../../', import.meta.url).pathname;
 const out = process.argv[2] || 'ui-out';
 fs.mkdirSync(out, { recursive: true });
@@ -28,7 +30,7 @@ const cum = cumulative(route.points), total = cum.at(-1);
 const { encodePolyline } = await import('../../js/geo.js');
 const trip = { summary: { length: route.km, time: route.seconds }, legs: [{ shape: encodePolyline(route.points, 6), maneuvers: route.maneuvers.map((m) => ({ type: m.type, instruction: m.instruction, verbal_transition_alert_instruction: m.alert, verbal_pre_transition_instruction: m.pre, street_names: [m.street], length: m.km, time: m.seconds, begin_shape_index: m.idx })) }] };
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(channel ? { channel } : {});
 const open = async (viewport, when = '2026-06-13T17:00:00Z') => {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   const page = await ctx.newPage();
