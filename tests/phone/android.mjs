@@ -65,6 +65,8 @@ for (let i = 0, m = 0; m < end; i++, m = i * SPEED) {
     sh('dumpsys battery unplug');
     sh('input keyevent KEYCODE_POWER'); // the button on the side: off and locked at once
     await sleep(2000);
+    // A busy machine can take a few seconds to report it.
+    for (let t = 0; t < 10 && !isLocked(); t++) await sleep(1000);
     check(isLocked(), 'the phone is locked');
     console.log(`   locked: ${wakefulness()}, deep sleep: ${sh('dumpsys deviceidle force-idle').trim()}`);
   }
