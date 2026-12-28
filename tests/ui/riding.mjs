@@ -53,6 +53,11 @@ const open = async (viewport, when = '2026-06-13T17:00:00Z') => {
   page.fix = (p, speed, heading) => page.evaluate(([p, speed, heading]) => window.gps({ coords: { latitude: p[0], longitude: p[1], speed, heading, accuracy: 5 } }), [p, speed, heading]);
   page.at = async (m, speed = 20) => { const a = along(route, cum, m); await page.fix(a.p, speed, a.heading); };
   page.shot = async (name) => { await page.clock.runFor(700); await page.screenshot({ path: `${out}/${name}.png` }); };
+  /** Taps a button that starts guidance and waits until it is listening for GPS. */
+  page.start = async (button) => {
+    await page.locator(button).click();
+    for (let i = 0; i < 200 && !(await page.evaluate(() => !!window.gps)); i++) await new Promise((r) => setTimeout(r, 50));
+  };
   page.state = () => page.locator('#nav').getAttribute('data-state');
   return page;
 };
@@ -62,7 +67,7 @@ const phone = { width: 390, height: 844 };
 // ---- a whole ride ----
 const page = await open(phone);
 await page.goto(shareUrl(ride, base));
-await page.locator('#btn-go').click();
+await page.start('#btn-go');
 await page.shot('1-waiting');
 const turn = route.maneuvers.findIndex((m, i) => i > 3 && cum[m.idx] - cum[route.maneuvers[i - 1].idx] > 4000);
 const T = cum[route.maneuvers[turn].idx];
@@ -89,7 +94,7 @@ await page.goto('about:blank');
 await page.goto(base);
 await page.locator('#resume').waitFor();
 await page.shot('6-resume');
-await page.locator('#btn-resume').click();
+await page.start('#btn-resume');
 for (let m = T + 760; m < total; m += 20) await page.at(m);
 await page.at(total, 0);
 assert.equal(await page.state(), 'arrived');
@@ -106,7 +111,7 @@ assert.deepEqual(page.errors, []);
 // ---- staying off the route asks for a new one by itself ----
 const lost = await open(phone);
 await lost.goto(shareUrl(ride, base));
-await lost.locator('#btn-go').click();
+await lost.start('#btn-go');
 for (let m = 0; m < 3000; m += 20) await lost.at(m);
 const from = along(route, cum, 3000);
 for (let i = 1; i < 20; i++) { await lost.fix(destination(from.p, from.heading + 90, i * 25), 20, from.heading + 90); await lost.clock.runFor(1000); }
@@ -118,7 +123,7 @@ assert.deepEqual(lost.errors, []);
 for (const [name, viewport, when] of [['9-night', phone, '2026-06-14T05:00:00Z'], ['10-sideways', { width: 844, height: 390 }, undefined]]) {
   const p = await open(viewport, when);
   await p.goto(shareUrl(ride, base));
-  await p.locator('#btn-go').click();
+  await p.start('#btn-go');
   for (let m = 0; m < T - 700; m += 20) await p.at(m);
   assert.equal(await p.locator('body').evaluate((b) => b.classList.contains('night')), name === '9-night');
   // Everything a glove has to hit is at least 56 px, and nothing is cut off.
