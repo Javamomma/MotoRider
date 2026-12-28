@@ -10,7 +10,8 @@ It's a web app that installs to your home screen (iPhone and Android), so there'
 - **Loop rides.** Choose a length (say 60 mi) and a direction, and get a round trip that starts and ends at home.
 - **Ride style.** Choose *Direct*, *Curvy* or *Twistiest*, and how much extra distance you'll accept for better roads. Major highways, dirt/gravel and tolls can each be turned on or off.
 - **Up to 3 route options**, each showing distance, time, a twistiness rating (degrees of curve per km), and how much of it is on highways.
-- **Ride mode.** Full-screen turn-by-turn guidance with spoken directions. It keeps the screen awake, shows your ETA, and offers to reroute if you go off course.
+- **Ride mode.** Full-screen turn-by-turn guidance with a chime and spoken directions, made to be read at a glance: the next turn on top, speed, distance and arrival below. It finds a new way if you leave the route, picks a ride up again after a crash or a flat battery, and ends with a short account of the ride.
+- **Phone locked, in a pocket.** In the installed apps guidance carries on with the screen off, turns music down while it speaks, waits during phone calls and catches you up afterwards. (On the website the screen has to stay on.)
 - **Share.** Tap *Share* to send the ride by text or email. Anyone who opens the link sees the exact same route and can ride it.
 - **Save** favourite rides on your phone. **Download GPX** to load a ride into a Garmin, TomTom Rider, Calimoto, Scenic, etc.
 - **Terrain map** option (Settings), which helps spot mountain roads.
@@ -66,7 +67,12 @@ npm test    # unit tests (geometry, scoring, sharing, navigation)
 | `js/app.js` | UI, map, planner, ride mode |
 | `js/routing.js` | Valhalla requests, candidate generation, scoring |
 | `js/geo.js` | Polyline decoding, twistiness, overlap detection |
-| `js/nav.js` | Progress tracking and voice prompts |
+| `js/nav.js` | Progress tracking and voice prompts. Copied in `android/…/Guidance.java` and `ios/App/App/Guidance.swift`; change all three together |
+| `js/ride.js` | Where fixes come from and who speaks: the browser, or the native service |
+| `android/…/RideService.java`, `ios/App/App/RideSession.swift` | Guidance with the phone locked |
+| `scripts/guidance-vectors.mjs` | Simulated drives that check the three copies against each other (in CI) |
+| `tests/ui/riding.mjs` | Rides a route through the real page and photographs it |
+| `tests/phone/` | Rides a route on simulated phones, locked (the "Locked phone" workflow) |
 | `js/share.js` | Share links, saved rides, GPX |
 | `sw.js` | Offline app shell |
 

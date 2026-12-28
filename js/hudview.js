@@ -62,5 +62,6 @@ export function viewModel(frame, { units = 'mi', showEta = false, now = Date.now
 /** "Turn right onto Ridge Road." → "Ridge Road"; falls back to the whole instruction. */
 export function streetOf(text = '') {
   const m = /\b(?:onto|on|toward|towards|to)\s+(.+?)\.?$/i.exec(text);
-  return (m ? m[1] : text).replace(/\.$/, '');
+  // "to take the Colorado 36 East ramp", "to stay on Gross Dam Road": the road is what matters.
+  return (m ? m[1] : text).replace(/\.$/, '').replace(/^(?:take|stay on|continue on)\s+(?:the\s+)?/i, '');
 }

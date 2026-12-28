@@ -90,25 +90,52 @@
     <ol id="turns" hidden></ol>
   </section>
 
-  <!-- Navigation -->
-  <section id="nav" hidden>
-    <div id="nav-banner" class="card top">
-      <div id="nav-icon">⬆</div>
-      <div>
+  <!-- Riding: two panels, large type, nothing that moves unless it means something -->
+  <section id="nav" data-state="wait" hidden>
+    <div id="nav-turn" aria-live="off">
+      <svg id="nav-arrow" viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+      <div id="nav-words">
         <div id="nav-dist"></div>
-        <div id="nav-text">Waiting for GPS…</div>
+        <div id="nav-street">Waiting for GPS</div>
+      </div>
+      <div id="nav-then" hidden>then<svg viewBox="-100 -100 200 200" aria-hidden="true"></svg></div>
+      <button id="btn-reroute" hidden>Find a new way</button>
+    </div>
+    <div id="nav-foot">
+      <div id="nav-stats">
+        <div><b id="nav-speed">0</b><span id="nav-speed-unit">mph</span></div>
+        <div><b id="nav-left">–</b><span id="nav-left-unit">to go</span></div>
+        <div><b id="nav-eta">–</b><span>arrive</span></div>
+      </div>
+      <div id="nav-buttons">
+        <button id="btn-mute" aria-label="Mute voice" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path class="on" d="M15 9a4.2 4.2 0 0 1 0 6M17.6 6.4a8 8 0 0 1 0 11.2"/><path class="off" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg></button>
+        <button id="btn-recenter" aria-label="Center the map on me"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2.5V6M12 18v3.5M2.5 12H6M18 12h3.5"/></svg></button>
+        <button id="btn-stop">End</button>
+      </div>
+      <div id="nav-confirm" hidden>
+        <button id="btn-keep">Keep riding</button>
+        <button id="btn-end">End ride</button>
       </div>
     </div>
-    <div id="nav-off" class="card" hidden>
-      Off route. <button id="btn-reroute" class="primary">Reroute</button>
-    </div>
-    <div id="nav-foot" class="card bottom row">
-      <div id="nav-remaining"></div>
-      <button id="btn-mute" class="icon" aria-label="Mute voice">🔊</button>
-      <button id="btn-recenter" class="icon" aria-label="Recenter">◎</button>
-      <button id="btn-stop" class="danger">End</button>
+  </section>
+
+  <!-- A ride that was cut short -->
+  <section id="resume" class="card bottom" hidden>
+    <h2>Pick up your ride?</h2>
+    <p id="resume-text"></p>
+    <div class="row actions">
+      <button id="btn-resume" class="primary">Resume</button>
+      <button id="btn-forget">Not now</button>
     </div>
   </section>
+
+  <!-- After the ride -->
+  <dialog id="dlg-done">
+    <h2>Ride finished</h2>
+    <p id="done-name"></p>
+    <dl id="done-list"></dl>
+    <form method="dialog"><button>Done</button></form>
+  </dialog>
 
   <!-- Saved rides -->
   <dialog id="dlg-saved">
@@ -126,6 +153,9 @@
     </label>
     <label>Map style
       <select id="set-tiles"><option value="osm">Street</option><option value="topo">Terrain</option></select>
+    </label>
+    <label>When I leave the route
+      <select id="set-reroute"><option value="auto">Find a new way by itself</option><option value="ask">Wait for me to ask</option></select>
     </label>
     <label>Routing server
       <input id="set-endpoint" type="url" placeholder="https://valhalla1.openstreetmap.de">
