@@ -90,6 +90,16 @@ public class RidePlugin extends Plugin implements RideService.Listener {
         call.resolve(new JSObject().put("warnings", warnings));
     }
 
+    /** Which build this is, so the page can tell when a newer one is out (js/update.js). */
+    @PluginMethod
+    public void version(PluginCall call) {
+        try {
+            call.resolve(new JSObject().put("version", getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0).versionName));
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            call.reject("unknown version");
+        }
+    }
+
     @PluginMethod
     public void setMuted(PluginCall call) {
         RideService s = RideService.running;

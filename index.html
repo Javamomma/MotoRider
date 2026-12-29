@@ -27,6 +27,15 @@
       <button id="btn-collapse" class="icon" title="Hide planner" aria-label="Hide planner">▴</button>
     </div>
 
+    <!-- Android app only: a newer build can be downloaded -->
+    <div id="update" hidden>
+      <p><b>A new version of ZAMA is ready</b><span id="update-text"></span></p>
+      <div class="row actions">
+        <button id="btn-update" class="primary">Download</button>
+        <button id="btn-update-skip">Not now</button>
+      </div>
+    </div>
+
     <div id="planner-body">
       <div class="seg" role="tablist">
         <button id="mode-ab" class="on" role="tab">A → B</button>
@@ -168,6 +177,7 @@
       <input id="set-hud-key" type="password" autocomplete="off" placeholder="optional">
     </label>
     <p class="hint">During a ride, ZAMA sends each next-turn update here for your Meta Ray-Ban Display. To preview the glasses view, open <a href="hud.html" target="_blank" rel="noopener">hud.html</a> in another tab (or <a href="hud.html?demo" target="_blank" rel="noopener">the demo</a>).</p>
+    <p class="hint" id="app-version" hidden></p>
     <form method="dialog"><button>Done</button></form>
   </dialog>
 

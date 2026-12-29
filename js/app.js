@@ -5,6 +5,7 @@ import { shareUrl, rideFromHash, toGpx, savedRides } from './share.js';
 import { HudPublisher, toNavFrame, iconFor, roundDist } from './hudframe.js';
 import { arrowSvg, formatDist, streetOf } from './hudview.js';
 import { NativeRide, WebRide, rideInProgress } from './ride.js';
+import { findUpdate, skipUpdate, DOWNLOAD } from './update.js';
 
 const L = window.L;
 // Inside the installed app (Capacitor) the page is served from the phone itself, so links to share point at the website.
@@ -788,10 +789,30 @@ async function pickUpRide() {
   return true;
 }
 
+// ---------- a newer Android app ----------
+let offered = null;
+
+async function checkForUpdate() {
+  const plugin = ridePlugin();
+  if (!plugin?.version || navState) return; // Android app only, and never during a ride
+  const { version } = await plugin.version();
+  $('#app-version').textContent = `ZAMA ${version}`;
+  $('#app-version').hidden = false;
+  offered = await findUpdate(version);
+  $('#update').hidden = !offered;
+  if (offered) $('#update-text').textContent = `You have ${version}, the new one is ${offered}. Open the download to install it; your saved rides stay.`;
+}
+// The app hands links to other sites to the phone's browser, which does the downloading.
+$('#btn-update').onclick = () => { location.href = DOWNLOAD; };
+$('#btn-update-skip').onclick = () => { skipUpdate(offered); $('#update').hidden = true; };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate().catch(() => {}); });
+
 // ---------- boot ----------
 renderStops();
 updateLoopOut();
 locateOnce().then((p) => map.getZoom() < 6 && map.setView(p, 11)).catch(() => {});
+
+checkForUpdate().catch(() => {});
 
 function loadFromHash() {
   try {

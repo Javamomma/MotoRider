@@ -71,6 +71,7 @@ npm test    # unit tests (geometry, scoring, sharing, navigation)
 | `js/ride.js` | Where fixes come from and who speaks: the browser, or the native service |
 | `android/…/RideService.java`, `ios/App/App/RideSession.swift` | Guidance with the phone locked |
 | `scripts/guidance-vectors.mjs` | Simulated drives that check the three copies against each other (in CI) |
+| `js/update.js` | Tells the Android app when a newer build is out |
 | `tests/ui/riding.mjs` | Rides a route through the real page and photographs it |
 | `tests/phone/` | Rides a route on simulated phones, locked (the "Locked phone" workflow) |
 | `js/share.js` | Share links, saved rides, GPX |
