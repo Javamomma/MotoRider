@@ -98,6 +98,22 @@ await page(`document.querySelector('#btn-stop').click(), document.querySelector(
 await sleep(2500);
 shot('5-finished');
 const summary = await page(`document.querySelector('#done-list').innerText`);
+
+// A newer build is out: the app says so, and its button hands the download to the phone's browser.
+await page(`(() => {
+  document.querySelector('#dlg-done').close();
+  localStorage.removeItem('zama.update.v1');
+  const real = window.fetch;
+  window.fetch = (url, init) => String(url).startsWith('https://api.github.com/') ? Promise.resolve(new Response(JSON.stringify({ body: 'build 0.9.1 from test' }))) : real(url, init);
+  document.dispatchEvent(new Event('visibilitychange'));
+})()`);
+await sleep(2000);
+shot('6-new-version');
+const notice = await page(`document.querySelector('#update').hidden ? '' : document.querySelector('#update').innerText`);
+await page(`setTimeout(() => document.querySelector('#btn-update').click(), 100), 'ok'`);
+await sleep(4000);
+const opened = adb('logcat', '-d', '-s', 'ActivityTaskManager:I').split('\n').filter((l) => l.includes('START') && l.includes('github.com'));
+shot('7-download');
 log.kill();
 fs.writeFileSync(`${out}/log.txt`, lines.join('\n'));
 
@@ -116,6 +132,8 @@ check(held.length > 0, 'prompts were held during the phone call');
 check(said.some((s) => s.cue === 'back'), 'the rider was caught up after the call');
 check(awakeWhileLocked === 0, 'the screen stayed off');
 check(!lines.some((l) => l.includes('FATAL')), 'no crash');
+check(/0\.9\.1/.test(notice), `a newer version is announced (${notice.replace(/\n/g, ' ')})`);
+check(opened.length > 0, 'its button opens the download in the browser');
 check(JSON.parse(screen).hidden === false, 'the riding screen was there on unlocking');
 fs.writeFileSync(`${out}/result.json`, JSON.stringify({ minutes: end / SPEED / 60, expected: expected.length, missing, said: said.length, heard, held: held.length, screen, summary, problems }, null, 1));
 process.exit(problems.length ? 1 : 0);
